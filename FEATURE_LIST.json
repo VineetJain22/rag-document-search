@@ -1,0 +1,95 @@
+{
+  "_readme": "Structured log of what's built and what's backlog, each with the trade-off behind it. Same convention as Part 1 (ai-chat-studio) — see CLAUDE.md.",
+  "shipped": [
+    {
+      "id": "contextual-slide-chunking",
+      "summary": "One chunk per slide, with deck title + current section prepended before embedding (not before display).",
+      "rationale": "A slide searched in isolation loses the context that made it findable in production use — fixed by embedding a context-prefixed string while keeping the citable content as the bare slide text.",
+      "tradeoff": "Section tracking is a text-length heuristic (divider slide = short, ≤2 lines), not a structural read of the deck outline — decks without divider slides get no section signal.",
+      "files": ["src/lib/rag/chunking.ts", "src/lib/rag/pptx-extract.ts"]
+    },
+    {
+      "id": "query-rewriting",
+      "summary": "Conversational queries short-circuit before retrieval; short queries get expanded into a fuller sentence before embedding.",
+      "rationale": "Every query, including greetings, originally ran the full embed/retrieve/rerank path — wasted work, and sometimes a forced irrelevant match. Short queries also underperform embedding search compared to a full sentence.",
+      "tradeoff": "Expansion is a no-op without a configured LLM rather than a heuristic guess — rewriting a query without a model risks distorting what the user meant. Conversational detection needs no model either way.",
+      "files": ["src/lib/rag/query-rewrite.ts"]
+    },
+    {
+      "id": "hybrid-search",
+      "summary": "Retrieval scores blend embedding similarity with a stopword-filtered keyword-overlap score (0.7/0.3), not vector distance alone.",
+      "rationale": "Pure vector search can bury the chunk with the exact term under chunks that are merely topically similar — verified on this corpus: a query about 'the engagement and the team' ranked a zero-keyword-overlap slide above the slide that actually states the engagement/team figures.",
+      "tradeoff": "0.7/0.3 is a fixed, untuned constant. In this repo's offline hash-embedding fallback, the 'semantic' score is itself keyword-shaped, so the distinction is muted without real embeddings configured — documented honestly in ARCHITECTURE.md.",
+      "files": ["src/lib/rag/vectorstore.ts", "src/lib/rag/azure-search.ts"]
+    },
+    {
+      "id": "two-stage-deck-retrieval",
+      "summary": "A 'find the right decks' mode that ranks at the document level, not just the chunk level.",
+      "rationale": "Flat top-k fails on 'what do we have on X' queries because the right answer is a whole relevant document, which can lose to many documents that each mention the topic once.",
+      "tradeoff": "Mode is an explicit UI toggle, not an LLM intent classifier — a deliberate scope cut to keep the LLM surface area on rerank/citation instead of re-deriving intent parsing.",
+      "files": ["src/lib/rag/retrieval.ts"]
+    },
+    {
+      "id": "llm-judged-rerank",
+      "summary": "A rerank pass that scores retrieved chunks against actual query relevance, not raw embedding distance.",
+      "rationale": "Embedding similarity measures word overlap, not relevance — two chunks can share a keyword in unrelated senses.",
+      "tradeoff": "An extra LLM call per query — real latency/cost traded for precision. Falls back to keyword-overlap scoring with no LLM configured, documented as a real (weaker) downgrade.",
+      "files": ["src/lib/rag/rerank.ts"]
+    },
+    {
+      "id": "structured-citation-generation",
+      "summary": "Generated answers tag every claim with an exact chunk id; citations are validated against what was actually retrieved.",
+      "rationale": "A grounded-but-mis-cited answer is a real RAG failure mode — free-text citations can't be checked against anything once written.",
+      "tradeoff": "Catches 'cites something never retrieved' but not 'cites a real chunk that doesn't actually support the claim' — that needs a groundedness check, which is design-only (see EVAL_STRATEGY.md).",
+      "files": ["src/lib/rag/generate.ts"]
+    },
+    {
+      "id": "dual-retrieval-backend",
+      "summary": "Local JSON vector store by default; Azure AI Search as an optional production backend, switched by configuration.",
+      "rationale": "Demonstrates the actual trade-off (managed ANN index vs. zero-infrastructure linear scan) instead of picking one and hiding that a decision was made.",
+      "tradeoff": "The local store is the right choice at demo scale and explicitly the wrong one at the hundreds-of-documents scale this project is framed around.",
+      "files": ["src/lib/rag/vectorstore.ts", "src/lib/rag/azure-search.ts"]
+    },
+    {
+      "id": "offline-fallbacks",
+      "summary": "Every LLM-dependent step (embed, rerank, generate) has a deterministic fallback so the pipeline runs with zero cloud credentials.",
+      "rationale": "Lets a visitor clone the repo and see the real mechanism work end-to-end before deciding to configure Azure credentials.",
+      "tradeoff": "Fallbacks are honestly weaker (hash-embedding, keyword overlap, verbatim excerpts) and documented as such, never presented as equivalent to the real thing.",
+      "files": ["src/lib/rag/embeddings.ts", "src/lib/rag/rerank.ts", "src/lib/rag/generate.ts"]
+    },
+    {
+      "id": "sample-corpus",
+      "summary": "6 short, clearly-fictional PPTX decks generated via a script, used to demonstrate ingestion end-to-end.",
+      "rationale": "Production use was against several hundred real documents; a fictional corpus lets this repo be demonstrable without any real data.",
+      "tradeoff": "Small corpus (6 decks) can't demonstrate retrieval precision at the scale the pattern is actually designed for — it demonstrates the mechanism, not the scale.",
+      "files": ["scripts/generate-sample-corpus.ts", "sample-corpus/"]
+    }
+  ],
+  "backlog": [
+    {
+      "id": "divider-slide-structural-detection",
+      "summary": "Detect section-divider slides from the deck's actual layout type instead of a text-length heuristic.",
+      "rationale": "The current heuristic misses divider slides that don't happen to be short, and can misclassify a short content slide as a divider."
+    },
+    {
+      "id": "near-duplicate-deck-detection",
+      "summary": "Detect and down-weight boilerplate/template slides repeated across many decks.",
+      "rationale": "At hundreds of real documents, template content (cover pages, standard appendices) would crowd out genuinely relevant results — not yet implemented here."
+    },
+    {
+      "id": "document-versioning",
+      "summary": "Purge old chunks for a file before re-ingesting an updated version.",
+      "rationale": "Without this, a stale and current version of the same deck can both surface with no way to tell which is current."
+    },
+    {
+      "id": "chart-table-vision-pass",
+      "summary": "Summarize chart/table content from slide images at ingest time, not just extracted text runs.",
+      "rationale": "The number inside a chart or a table cell rendered as a graphic currently never makes it into the indexed text at all."
+    },
+    {
+      "id": "groundedness-check",
+      "summary": "Validate that a cited chunk's content actually supports the claim it's attached to, not just that the citation id exists.",
+      "rationale": "Current citation validation only catches a fabricated/mismatched id — it doesn't catch a real citation attached to an unsupported claim. See EVAL_STRATEGY.md."
+    }
+  ]
+}
