@@ -21,11 +21,7 @@ The pipeline runs in four stages — **preparing** the corpus, **searching** it,
 
 Runs fully offline with zero cloud credentials (deterministic fallbacks at every LLM-dependent step), and upgrades automatically to Azure AI Foundry embeddings + an LLM once configured.
 
-## Why this exists
-
-Same framing as Part 1: build vs. buy shifts when a coding agent can build and maintain the custom version cheaply. RAG over an organization's own documents is the clearest case for building rather than buying — the chunking strategy, what counts as a "relevant document" vs. "relevant answer," and how aggressively to trust a generated citation are all decisions specific to the corpus and the question being asked, not something a generic product can tune for you in advance.
-
-## Shipped, then this broke
+## Learning from real testing
 
 The headline trade-offs, with the real failure mode behind each one — see [`ARCHITECTURE.md`](ARCHITECTURE.md) for the full writeup, structured the same way: Preparing → Searching → Choosing → Generation.
 
@@ -41,6 +37,33 @@ A few known limitations were deliberately left undone rather than silently claim
 ## Evaluation
 
 [`EVAL_STRATEGY.md`](EVAL_STRATEGY.md) — **design only, not implemented.** What I'd measure at each layer (retriever, reranker, generator) and, more importantly, which layer to look at first when the system is wrong, rather than tuning the wrong one. Labeled explicitly as design, not results.
+
+## Project structure
+
+```
+src/
+  app/
+    api/
+      document-search/route.ts  # query rewrite → retrieval → rerank → generation, end to end
+      chat/route.ts              # carried over from Part 1 — multi-LLM chat, unrelated to search
+    search/page.tsx              # search UI: answer mode + find-decks mode, with citations
+  lib/
+    rag/
+      pptx-extract.ts            # per-slide text extraction from .pptx
+      chunking.ts                # per-slide chunks, each with a deck/section context prefix
+      embeddings.ts              # embedding calls, with a deterministic local fallback
+      vectorstore.ts             # local JSON index + hybrid (cosine + keyword) scoring
+      azure-search.ts            # Azure AI Search backend — native hybrid query
+      query-rewrite.ts           # greeting short-circuit + short-query expansion
+      retrieval.ts               # two-stage retrieval — rank decks, then pull their best slides
+      rerank.ts                  # LLM-judged relevance pass over the retrieved set
+      generate.ts                # citation-tagged answer generation
+      types.ts                   # shared types across the pipeline
+scripts/
+  generate-sample-corpus.ts      # writes the 6 fictional sample decks
+  ingest.ts                      # extract → chunk → embed → index
+sample-corpus/*.pptx             # fictional sample decks — generated, not real documents
+```
 
 ## Running it locally
 
