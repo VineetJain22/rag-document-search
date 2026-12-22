@@ -45,9 +45,9 @@
     },
     {
       "id": "dual-retrieval-backend",
-      "summary": "Local JSON vector store by default; Azure AI Search as an optional production backend, switched by configuration.",
+      "summary": "Local JSON vector store by default; Azure AI Search as an optional production backend (query-side only), switched by configuration.",
       "rationale": "Demonstrates the actual trade-off (managed ANN index vs. zero-infrastructure linear scan) instead of picking one and hiding that a decision was made.",
-      "tradeoff": "The local store is the right choice at demo scale and explicitly the wrong one at the hundreds-of-documents scale this project is framed around.",
+      "tradeoff": "The local store is the right choice at demo scale and explicitly the wrong one at the hundreds-of-documents scale this project is framed around. Azure AI Search path only queries an existing index — see the azure-search-ingestion backlog item.",
       "files": ["src/lib/rag/vectorstore.ts", "src/lib/rag/azure-search.ts"]
     },
     {
@@ -90,6 +90,11 @@
       "id": "groundedness-check",
       "summary": "Validate that a cited chunk's content actually supports the claim it's attached to, not just that the citation id exists.",
       "rationale": "Current citation validation only catches a fabricated/mismatched id — it doesn't catch a real citation attached to an unsupported claim. See EVAL_STRATEGY.md."
+    },
+    {
+      "id": "azure-search-ingestion",
+      "summary": "Write chunks into an Azure AI Search index at ingest time (an indexer, or an extended ingest.ts), not just query an existing one.",
+      "rationale": "scripts/ingest.ts only ever writes to the local JSON store. azure-search.ts is query-side only — configuring Azure Search credentials assumes an index already populated elsewhere with the matching schema. Deliberately not built here: it's infrastructure plumbing, not a new retrieval-pattern decision."
     }
   ]
 }

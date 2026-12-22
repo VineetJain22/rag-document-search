@@ -75,7 +75,7 @@ npm run dev
 # → http://localhost:3000/search
 ```
 
-No Azure credentials required for the above — see `.env.local.example` for what each one unlocks (real embeddings, LLM reranking, LLM-generated answers, or swapping in Azure AI Search instead of the local vector store).
+No Azure credentials required for the above — see `.env.local.example` for what each one unlocks (real embeddings, LLM reranking, LLM-generated answers, or querying Azure AI Search instead of the local vector store — querying only, see `ARCHITECTURE.md`'s "What I'd still fix" for the indexing gap).
 
 ## How this was built
 
