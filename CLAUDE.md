@@ -20,8 +20,8 @@ No Azure credentials needed for the above — every LLM-dependent step has a det
 
 | Layer | Detail |
 |-------|--------|
-| Framework | Next.js 15 (App Router), TypeScript |
-| Ingestion | `.pptx` → per-slide text (`pptx-extract.ts`) → contextual chunks (`chunking.ts`) → embeddings (`embeddings.ts`) → local index or Azure AI Search |
+| Framework | Next.js 15 (App Router), TypeScript — live serving only |
+| Ingestion (offline, Python) | `.pptx` → per-slide text (`pptx_extract.py`) → contextual chunks (`chunking.py`) → embeddings → `data/local-index.json`. See ARCHITECTURE.md § "Python ingestion, TypeScript serving" for why the split. |
 | Retrieval | Two modes — flat top-k ("answer") and two-stage deck-ranked ("find decks") — see `retrieval.ts` |
 | Reranking | LLM-judged relevance pass, falls back to keyword overlap — `rerank.ts` |
 | Generation | Citation-tagged synthesis, falls back to verbatim excerpts — `generate.ts` |
@@ -29,26 +29,31 @@ No Azure credentials needed for the above — every LLM-dependent step has a det
 
 ## Key files
 
-- `src/lib/rag/pptx-extract.ts` — slide text extraction (jszip over the raw `.pptx` zip, no OOXML parser needed)
-- `src/lib/rag/chunking.ts` — one chunk per slide, with deck/section context prepended before embedding (the context-loss fix — see ARCHITECTURE.md)
-- `src/lib/rag/embeddings.ts` — Azure AI Foundry embeddings, or a deterministic hash-embedding fallback
+**Offline ingestion (Python, stdlib only — no pip install needed):**
+- `scripts/ingest.py` — corpus-agnostic ingestion CLI; point it at any folder of `.pptx` files
+- `scripts/rag_pipeline/pptx_extract.py` — slide text extraction (stdlib `zipfile` over the raw `.pptx` zip, no OOXML parser needed)
+- `scripts/rag_pipeline/chunking.py` — one chunk per slide, with deck/section context prepended before embedding (the context-loss fix — see ARCHITECTURE.md)
+- `scripts/rag_pipeline/embeddings.py` — Azure AI Foundry embeddings, or a deterministic hash-embedding fallback. **Must stay bit-for-bit identical to `embeddings.ts`'s fallback hash** — see ARCHITECTURE.md, this is the one real coupling between the two languages.
+- `scripts/rag_pipeline/env.py` — reads `.env.local` so one env file configures both the Python and TypeScript sides
+
+**Live serving (TypeScript):**
+- `src/lib/rag/embeddings.ts` — query-time embedding call, same fallback algorithm as the Python side
 - `src/lib/rag/query-rewrite.ts` — conversational short-circuit + short-query expansion, before retrieval runs
-- `src/lib/rag/vectorstore.ts` — local JSON store with hybrid (semantic + keyword) scoring (the self-hosted side of the Azure AI Search trade-off)
-- `src/lib/rag/azure-search.ts` — production retrieval backend (native hybrid query), only exercised when Azure Search env vars are set
+- `src/lib/rag/vectorstore.ts` — reads `data/local-index.json` (written by Python), hybrid (semantic + keyword) scoring — the self-hosted side of the Azure AI Search trade-off
+- `src/lib/rag/azure-search.ts` — production retrieval backend (native hybrid query), only exercised when Azure Search env vars are set — query-side only, see ARCHITECTURE.md
 - `src/lib/rag/retrieval.ts` — flat vs. two-stage deck-ranked retrieval
 - `src/lib/rag/rerank.ts` — LLM-judged relevance rerank, or keyword-overlap fallback
 - `src/lib/rag/generate.ts` — citation-tagged generation + citation validation against what was actually retrieved
 - `src/app/api/document-search/route.ts` — ties the pipeline together
 - `src/app/search/page.tsx` — the UI (answer mode / find-decks mode, citation chips)
-- `scripts/generate-sample-corpus.ts` — builds the fictional demo corpus
-- `scripts/ingest.ts` — corpus-agnostic ingestion CLI; point it at any folder of `.pptx` files
+- `scripts/generate-sample-corpus.ts` — builds the fictional demo corpus (stays TypeScript/`pptxgenjs` — it's demo-data generation, not part of the ingestion pipeline itself)
 
 ## Adding a new corpus
 
-Point `scripts/ingest.ts` at a different folder:
+Point `scripts/ingest.py` at a different folder:
 
 ```bash
-npx tsx scripts/ingest.ts /path/to/your/pptx-folder
+python3 scripts/ingest.py /path/to/your/pptx-folder
 ```
 
 Nothing in the chunking/retrieval/rerank/generation pipeline is specific to the sample corpus's content — only `scripts/generate-sample-corpus.ts` is.
@@ -64,6 +69,7 @@ Nothing in the chunking/retrieval/rerank/generation pipeline is specific to the 
 | Structured `[[cite:...]]` tags, validated post-hoc | Free-text citations can't be checked against anything |
 | Local vector store + optional Azure AI Search | A genuine trade-off, not a toy version of the "real" backend — see ARCHITECTURE.md |
 | Every LLM-dependent step has a deterministic fallback | The pipeline is inspectable and runnable with zero credentials |
+| Ingestion in Python, serving in TypeScript | Mirrors the real production split; the only coupling is the index JSON shape and the hash-embedding fallback — see ARCHITECTURE.md |
 
 ## Conventions for agents working in this repo
 
@@ -71,3 +77,4 @@ Nothing in the chunking/retrieval/rerank/generation pipeline is specific to the 
 - `EVAL_STRATEGY.md` is design-only — never add content there that implies metrics were actually run, and never remove its "not implemented" framing.
 - This repo is a portfolio extract; don't reintroduce organization-specific names, real documents, or credentials when porting logic back in from elsewhere.
 - Log new non-trivial work in `FEATURE_LIST.json` (status + rationale/trade-off), same convention as Part 1 (`ai-chat-studio`).
+- If you ever touch the hash-embedding fallback in either `scripts/rag_pipeline/embeddings.py` or `src/lib/rag/embeddings.ts`, change both together and re-verify they still agree (same word → same bucket) — see ARCHITECTURE.md § "Python ingestion, TypeScript serving" for why this one function has to match bit-for-bit across languages.

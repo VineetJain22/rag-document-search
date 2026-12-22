@@ -2,7 +2,7 @@
 
 Part 2 of a 3-part series. Part 1 ([ai-chat-studio](https://github.com/VineetJain22/ai-chat-studio)) is a multi-LLM chat app with no internal data. This repo adds retrieval over a real document corpus on top of it. Part 3 (a multi-step LLM workflow) is coming later.
 
-**Stack:** Next.js 15 (App Router) · TypeScript · Azure AI Foundry (embeddings + generation) · a local vector store, with an optional Azure AI Search backend
+**Stack:** Next.js 15 (App Router) · TypeScript for live serving · Python (stdlib only) for offline ingestion · Azure AI Foundry (embeddings + generation) · a local vector store, with an optional Azure AI Search backend
 
 ---
 
@@ -14,7 +14,7 @@ A real deployment of this pattern indexed several hundred PPTX proposal decks so
 
 The pipeline runs in four stages — **preparing** the corpus, **searching** it, **choosing** what to trust, and **generating** a cited answer:
 
-- **Preparing:** ingests a folder of `.pptx` decks, extracts text per slide, and chunks it with deck/section context attached.
+- **Preparing** (Python): ingests a folder of `.pptx` decks, extracts text per slide, and chunks it with deck/section context attached. Offline and in a different language from the rest of the pipeline on purpose — see "Project structure" and `ARCHITECTURE.md`.
 - **Searching:** a query rewriting step filters out conversational queries and expands short ones before retrieval; two search modes — **answer a question** (cited synthesis from the best-matching slides) and **find the right decks** (rank whole documents for "what do we have on X" queries) — both score with **hybrid search** (semantic + keyword), not vector similarity alone.
 - **Choosing:** a reranking pass judges actual relevance to the query, not just embedding distance.
 - **Generating:** answers cite the exact slide they drew from, and citations are validated against what was actually retrieved — not trusted as free text.
@@ -40,7 +40,18 @@ A few known limitations were deliberately left undone rather than silently claim
 
 ## Project structure
 
+Offline ingestion (Python) and live serving (TypeScript) are two separate halves — see `ARCHITECTURE.md` § "Python ingestion, TypeScript serving" for why:
+
 ```
+scripts/
+  ingest.py                      # offline CLI: extract → chunk → embed → index (stdlib only)
+  rag_pipeline/
+    pptx_extract.py              # per-slide text extraction from .pptx
+    chunking.py                  # per-slide chunks, each with a deck/section context prefix
+    embeddings.py                # embedding calls, with a deterministic local fallback
+    env.py                       # reads .env.local so one env file configures both languages
+  generate-sample-corpus.ts      # writes the 6 fictional sample decks (stays TS — demo-data only)
+sample-corpus/*.pptx             # fictional sample decks — generated, not real documents
 src/
   app/
     api/
@@ -49,28 +60,24 @@ src/
     search/page.tsx              # search UI: answer mode + find-decks mode, with citations
   lib/
     rag/
-      pptx-extract.ts            # per-slide text extraction from .pptx
-      chunking.ts                # per-slide chunks, each with a deck/section context prefix
-      embeddings.ts              # embedding calls, with a deterministic local fallback
-      vectorstore.ts             # local JSON index + hybrid (cosine + keyword) scoring
-      azure-search.ts            # Azure AI Search backend — native hybrid query
+      embeddings.ts              # query-time embedding call, same fallback algorithm as embeddings.py
+      vectorstore.ts             # reads data/local-index.json (written by Python), hybrid scoring
+      azure-search.ts            # Azure AI Search backend — native hybrid query (query-side only)
       query-rewrite.ts           # greeting short-circuit + short-query expansion
       retrieval.ts               # two-stage retrieval — rank decks, then pull their best slides
       rerank.ts                  # LLM-judged relevance pass over the retrieved set
       generate.ts                # citation-tagged answer generation
-      types.ts                   # shared types across the pipeline
-scripts/
-  generate-sample-corpus.ts      # writes the 6 fictional sample decks
-  ingest.ts                      # extract → chunk → embed → index
-sample-corpus/*.pptx             # fictional sample decks — generated, not real documents
+      types.ts                   # shared types — documents the JSON contract Python writes to
 ```
 
 ## Running it locally
 
+Needs Node.js and Python 3 (stdlib only — nothing to `pip install`):
+
 ```bash
 npm install
 npm run generate-corpus   # writes 6 fictional sample decks to sample-corpus/
-npm run ingest            # chunks + embeds them into data/local-index.json
+npm run ingest            # runs scripts/ingest.py — chunks + embeds into data/local-index.json
 npm run dev
 # → http://localhost:3000/search
 ```

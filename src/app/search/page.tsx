@@ -83,7 +83,7 @@ export default function DocumentSearchPage() {
       <main className="max-w-3xl mx-auto px-5 py-8">
         <p className="text-sm text-[#4b6358] mb-6 leading-relaxed">
           Indexed against the sample corpus in <code className="text-xs bg-black/5 px-1 py-0.5 rounded">sample-corpus/</code> (6
-          fictional decks — see README). Run <code className="text-xs bg-black/5 px-1 py-0.5 rounded">npx tsx scripts/ingest.ts</code>{' '}
+          fictional decks — see README). Run <code className="text-xs bg-black/5 px-1 py-0.5 rounded">npm run ingest</code>{' '}
           first if search returns nothing.
         </p>
 

@@ -1,4 +1,4 @@
-import { readFile, writeFile, mkdir } from 'fs/promises'
+import { readFile } from 'fs/promises'
 import path from 'path'
 import type { IndexedChunk, ScoredChunk } from './types'
 import { cosineSimilarity } from './embeddings'
@@ -13,15 +13,14 @@ import { cosineSimilarity } from './embeddings'
  * scale this project is framed around — which is the actual point being
  * demonstrated here, not a limitation to hide. See ARCHITECTURE.md for why
  * the real deployment uses a managed index instead of scaling this up.
+ *
+ * Read-only on this side: the file is written by scripts/ingest.py (Python),
+ * not by this module — see ARCHITECTURE.md § "Python ingestion, TypeScript
+ * serving" for why the write side lives in a different language/process.
  */
 
 const DATA_DIR = path.join(process.cwd(), 'data')
 const INDEX_FILE = path.join(DATA_DIR, 'local-index.json')
-
-export async function saveIndex(chunks: IndexedChunk[]): Promise<void> {
-  await mkdir(DATA_DIR, { recursive: true })
-  await writeFile(INDEX_FILE, JSON.stringify(chunks), 'utf-8')
-}
 
 export async function loadIndex(): Promise<IndexedChunk[]> {
   try {

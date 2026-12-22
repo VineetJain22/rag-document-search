@@ -6,7 +6,14 @@
       "summary": "One chunk per slide, with deck title + current section prepended before embedding (not before display).",
       "rationale": "A slide searched in isolation loses the context that made it findable in production use — fixed by embedding a context-prefixed string while keeping the citable content as the bare slide text.",
       "tradeoff": "Section tracking is a text-length heuristic (divider slide = short, ≤2 lines), not a structural read of the deck outline — decks without divider slides get no section signal.",
-      "files": ["src/lib/rag/chunking.ts", "src/lib/rag/pptx-extract.ts"]
+      "files": ["scripts/rag_pipeline/chunking.py", "scripts/rag_pipeline/pptx_extract.py"]
+    },
+    {
+      "id": "python-ingestion-typescript-serving",
+      "summary": "Offline ingestion (extraction, chunking, embedding, indexing) is Python; the live query-time app is TypeScript.",
+      "rationale": "Mirrors the real production split (a Python ingest script feeding a TypeScript web app) rather than picking one language for convenience. Also lets the ingestion/chunking logic — the part most likely to come up in a technical deep-dive — be read and explained without needing TypeScript fluency.",
+      "tradeoff": "The two sides share a JSON contract (the indexed-chunk shape) and, more subtly, the hash-embedding fallback has to match bit-for-bit across both languages or offline-mode similarity scoring silently breaks — verified, not assumed, and documented as the one real coupling between the two halves.",
+      "files": ["scripts/ingest.py", "scripts/rag_pipeline/embeddings.py", "src/lib/rag/embeddings.ts"]
     },
     {
       "id": "query-rewriting",
@@ -93,8 +100,8 @@
     },
     {
       "id": "azure-search-ingestion",
-      "summary": "Write chunks into an Azure AI Search index at ingest time (an indexer, or an extended ingest.ts), not just query an existing one.",
-      "rationale": "scripts/ingest.ts only ever writes to the local JSON store. azure-search.ts is query-side only — configuring Azure Search credentials assumes an index already populated elsewhere with the matching schema. Deliberately not built here: it's infrastructure plumbing, not a new retrieval-pattern decision."
+      "summary": "Write chunks into an Azure AI Search index at ingest time (an indexer, or an extended ingest.py), not just query an existing one.",
+      "rationale": "scripts/ingest.py only ever writes to the local JSON store. azure-search.ts is query-side only — configuring Azure Search credentials assumes an index already populated elsewhere with the matching schema. Deliberately not built here: it's infrastructure plumbing, not a new retrieval-pattern decision."
     }
   ]
 }

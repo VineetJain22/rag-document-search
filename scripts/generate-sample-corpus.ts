@@ -160,7 +160,7 @@ async function main() {
     pres.defineLayout({ name: 'LAYOUT_16x9', width: 10, height: 5.63 })
     pres.layout = 'LAYOUT_16x9'
 
-    // Title slide doubles as the "deck title" source for chunking.ts (it
+    // Title slide doubles as the "deck title" source for chunking.py (it
     // reads the first slide's first line as the deck title).
     const titleSlide = pres.addSlide()
     titleSlide.addText(deck.title, { x: 0.5, y: 2.2, w: 9, h: 1.2, fontSize: 28, bold: true })

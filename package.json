@@ -7,11 +7,10 @@
     "build": "next build",
     "start": "next start -p ${PORT:-3000}",
     "generate-corpus": "tsx scripts/generate-sample-corpus.ts",
-    "ingest": "tsx scripts/ingest.ts"
+    "ingest": "python3 scripts/ingest.py"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.52.0",
-    "jszip": "^3.10.1",
     "mammoth": "^1.12.0",
     "marked": "^18.0.4",
     "next": "^15.3.0",
